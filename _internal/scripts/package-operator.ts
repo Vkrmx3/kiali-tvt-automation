@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import ts from 'typescript';
@@ -210,8 +211,18 @@ export async function packageOperator(sourceDirectory = projectRoot, outputDirec
     await mkdir(path.join(staged, 'output'));
     await writeFile(path.join(staged, 'Run-TVT.cmd'), launcher);
     await writeFile(path.join(staged, 'START-HERE.txt'), guide);
-    if (await exists(destination)) throw new Error('The operator folder already exists. The new package was not published.');
-    await rename(staged, destination);
+    for (let attempt = 0; ; attempt++) {
+      if (await exists(destination)) throw new Error('The operator folder already exists. The new package was not published.');
+      try {
+        await rename(staged, destination);
+        break;
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? error.code : undefined;
+        if (attempt === 10 || code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') throw error;
+        // Windows scanners can briefly hold handles on the newly assembled folder.
+        await delay(100 * (attempt + 1));
+      }
+    }
     return { directory: destination, runtimePackages, browserComponents: browsers.length };
   } finally {
     await rm(staged, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

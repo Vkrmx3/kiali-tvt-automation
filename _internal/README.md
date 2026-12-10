@@ -64,8 +64,10 @@ if ($LASTEXITCODE -ne 0) { throw "ZIP creation failed." }
 ```
 
 Build and ZIP outputs are excluded from Git. The builder refuses an existing
-destination rather than replacing operator inputs or reports. To build another
-copy of the same version, choose a new destination:
+destination rather than replacing operator inputs or reports. Final publication
+retries brief Windows file locks for up to 5.5 seconds; persistent errors fail and
+the incomplete staging folder is removed. To build another copy of the same
+version, choose a new destination:
 
 ```powershell
 npm.cmd run package:operator -- "D:\TVT-Releases\TVT-1.0.0-win-x64-r2"

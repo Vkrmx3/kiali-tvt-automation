@@ -3,12 +3,20 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { packageOperator } from '../scripts/package-operator.js';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...original, rename: vi.fn(original.rename) };
+});
 
 let directory: string;
 beforeEach(async () => { directory = await mkdtemp(path.join(os.tmpdir(), 'tvt-package-')); });
-afterEach(async () => { await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+afterEach(async () => {
+  vi.mocked(rename).mockReset();
+  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 const browserDirectories = ['chromium-123', 'chromium_headless_shell-123', 'ffmpeg-456', 'winldd-789'];
 
@@ -155,5 +163,38 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('operator
     await writeFile(path.join(root, 'node_modules', 'playwright', 'cli.js'), 'console.log("Unknown install plan");');
     await expect(packageOperator(root, destination)).rejects.toThrow('Playwright Chromium install plan');
     await expect(readdir(destination)).rejects.toThrow();
+  });
+
+  it('publishes the complete package after a temporary Windows lock is released', async () => {
+    const root = await sourceProject();
+    const destination = path.join(directory, 'temporarily locked');
+    vi.mocked(rename).mockRejectedValueOnce(Object.assign(new Error('Temporary Windows lock'), { code: 'EPERM' }));
+    await packageOperator(root, destination);
+    expect(await readFile(path.join(destination, 'services.xlsx'), 'utf8')).toBe('operator input bytes');
+    expect(await readdir(path.join(destination, '_internal', 'runtime'))).toContain('node.exe');
+  });
+
+  it.each(['EPERM', 'EIO'])('surfaces a persistent %s publication failure without leaving a partial release', async (code) => {
+    const root = await sourceProject();
+    const destination = path.join(directory, 'failed publication');
+    const failure = Object.assign(new Error('Publication blocked'), { code });
+    vi.mocked(rename).mockRejectedValue(failure);
+    await expect(packageOperator(root, destination)).rejects.toBe(failure);
+    await expect(lstat(destination)).rejects.toThrow();
+    expect((await readdir(directory)).filter((name) => name.startsWith('.tvt-package-'))).toEqual([]);
+    if (code === 'EIO') expect(rename).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the destination when another build wins during a Windows lock retry', async () => {
+    const root = await sourceProject();
+    const destination = path.join(directory, 'another release');
+    vi.mocked(rename).mockImplementationOnce(async () => {
+      await mkdir(destination);
+      await writeFile(path.join(destination, 'services.xlsx'), 'other release workbook');
+      throw Object.assign(new Error('Temporary Windows lock'), { code: 'EPERM' });
+    });
+    await expect(packageOperator(root, destination)).rejects.toThrow('already exists');
+    expect(await readFile(path.join(destination, 'services.xlsx'), 'utf8')).toBe('other release workbook');
+    expect(await readdir(destination)).toEqual(['services.xlsx']);
   });
 });
