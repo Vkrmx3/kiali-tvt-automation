@@ -94,16 +94,20 @@ async function findWindowsProgram(relativePaths: string[]): Promise<string | und
   return undefined;
 }
 
+export function isSupportedNodeVersion(version: string): boolean {
+  const [major, minor] = version.split('.').map(Number);
+  return major === 24 || major === 22 && minor !== undefined && minor >= 13;
+}
+
 async function checkPrerequisites(config: AppConfig): Promise<void> {
   if (process.platform !== 'win32') throw new TvtError('SETUP', 'The double-click TVT launcher supports Windows. Use the documented CLI on other platforms.');
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (!(major === 24 || major === 22 && minor !== undefined && minor >= 13)) throw new TvtError('SETUP', 'Ask the TVT maintainer to install Node.js 22.13 or newer in the Node 22 or 24 release lines.');
+  if (!isSupportedNodeVersion(process.versions.node)) throw new TvtError('SETUP', 'TVT requires Node.js 22.13 or newer in the Node 22 or 24 release lines. Ask the maintainer to restore an approved runtime.');
   if (config.authenticationMode === 'persistentProfile') {
     if (!await findWindowsProgram([path.join('Microsoft', 'Edge', 'Application', 'msedge.exe')])) {
       throw new TvtError('SETUP', 'Microsoft Edge was not found. Ask the TVT maintainer to check the browser installation.');
     }
   } else if (!await access(chromium.executablePath(), constants.F_OK).then(() => true, () => false)) {
-    throw new TvtError('SETUP', 'The TVT browser is not installed. Ask the maintainer to complete the one-time Playwright setup.');
+    throw new TvtError('SETUP', 'The TVT browser is missing. Ask the maintainer to restore the complete portable package or complete browser setup in the source workspace.');
   }
 }
 

@@ -11,6 +11,7 @@
     "login": "tsx src/login.ts",
     "tvt": "tsx src/run-tvt.ts",
     "build": "tsc --noEmit",
+    "package:operator": "tsx scripts/package-operator.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:workbook": "vitest run tests/workbook.test.ts",
