@@ -16,4 +16,6 @@ Operators only need services.xlsx, Run-TVT.cmd, and output.
 Ask the maintainer about missing software, environment settings, or access errors.
 
 Maintainer documentation: _internal/README.md
-Node.js and the configured browser require one-time setup on the target machine.
+This source-workspace launcher requires maintainer Node.js and browser setup.
+For colleagues without Node.js, build a portable operator package as documented.
+Distribute the generated release folder, not a ZIP of this source workspace.

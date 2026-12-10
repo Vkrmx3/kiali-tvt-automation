@@ -40,55 +40,85 @@ Alternatively, run an npm script from the outer folder using
 
 ## Operator Handover Package
 
-The root layout is already usable, but use a generated clean package when sharing
-with other operators so preserved sessions, evidence, and development artifacts
-are not distributed. The package has the same five outer items, with compiled
-runtime files rather than development files inside `_internal/`.
+Do not ZIP the Git checkout for teammates. Build a clean, self-contained Windows
+x64 package so preserved sessions, evidence, and development artifacts are not
+distributed. The package has the same five outer items, with compiled JavaScript,
+production dependencies, portable Node.js, and matching Playwright Chromium
+binaries inside `_internal/`.
 
-A maintainer builds the package from the internal application directory:
-
-```powershell
-node --import tsx scripts/package-operator.ts
-```
-
-The default destination is `_internal/dist/TVT` relative to the project root,
-which is excluded from Git. To make a new
-release without replacing an earlier operator workbook or its reports:
+After the [maintainer installation](#installation), build from `_internal/`:
 
 ```powershell
-node --import tsx scripts/package-operator.ts "D:\TVT-Releases\TVT-new-release"
+npm.cmd run package:operator
 ```
 
-The builder refuses an existing destination. It compiles the application and
-copies the runtime dependencies selected by the lockfile; it does not install or
-download packages. Saved sessions, browser profiles, temporary evidence, old
-reports, tests, developer tools, and environment-variable files are not copied.
-The current input workbook is copied without changing any entered values.
+The default destination is `_internal/dist/TVT-<version>-win-x64` relative to the
+project root, using the application version in `package.json`. For version 1.0.0,
+create the handover ZIP from the internal application directory:
 
-Copy the whole generated folder, including `_internal`, to the operator machine.
-Approved Node.js, the configured browser, and desktop Excel remain one-time
-prerequisites. Browser binaries and credentials are deliberately not bundled.
-The package uses compiled JavaScript, so operators do not need TypeScript, tsx,
-VS Code, or npm commands. Keep reports within approved local storage.
+```powershell
+$zip = ".\dist\TVT-1.0.0-win-x64.zip"
+if (Test-Path -LiteralPath $zip) { throw "Choose a new ZIP filename." }
+tar.exe -a -c -f $zip -C ".\dist" "TVT-1.0.0-win-x64"
+if ($LASTEXITCODE -ne 0) { throw "ZIP creation failed." }
+```
+
+Build and ZIP outputs are excluded from Git. The builder refuses an existing
+destination rather than replacing operator inputs or reports. To build another
+copy of the same version, choose a new destination:
+
+```powershell
+npm.cmd run package:operator -- "D:\TVT-Releases\TVT-1.0.0-win-x64-r2"
+```
+
+Build on Windows x64 using approved Node 22.13+ or Node 24. The builder bundles the
+Node executable running it and that distribution's `LICENSE` file; use an official
+Node distribution containing both. It compiles the application, copies production
+dependencies selected by the lockfile, and asks the installed Playwright CLI for
+the exact Chromium, headless-shell, FFmpeg, and Winldd installation directories.
+Only those completed browser installations are copied, not the entire user cache.
+The builder does not download or install anything. If dependencies or browsers are
+missing, complete `npm.cmd ci` or `npx.cmd playwright install chromium` in
+`_internal/` as instructed, then rebuild. Repeat maintainer setup when the lockfile
+or Playwright browser version changes.
+
+Saved sessions, browser profiles, temporary evidence, old reports, tests, developer
+tools, and environment-variable files are not copied. Node and dependency license
+files and browser-distribution notices remain included. The input workbook is
+copied without changing entered values; review those values before sharing.
+
+Operators extract the whole ZIP to an approved, writable local folder and run its
+launcher. They do not need Node.js, npm, TypeScript, tsx, VS Code, or first-run
+downloads. The generated launcher uses its own Node executable and sets
+`PLAYWRIGHT_BROWSERS_PATH` to its own browser folder, even after relocation.
+Corporate network/VPN access, Kiali permissions, and a spreadsheet editor remain
+necessary. Desktop Excel enables automatic report opening. If a maintainer selects
+`persistentProfile` authentication, approved Microsoft Edge is still required;
+packaging never changes the configured SSO mode. Keep reports within approved
+local storage and have IT approve the bundled executables where policy requires it.
+
+Before broad rollout, test an extracted copy on a representative VDI account with
+no global Node or Playwright browser cache, then verify its real Kiali SSO flow.
 
 Inside a generated package, only the maintainer edits the configuration under
 `_internal/`. From the generated package's outer folder, the maintainer can refresh
 Run Settings after a profile change:
 
 ```powershell
-node _internal/app/operator.js --data-directory . --prepare-input
-node _internal/app/operator.js --data-directory . --check-input
+.\_internal\runtime\node.exe .\_internal\app\operator.js --data-directory . --prepare-input
+.\_internal\runtime\node.exe .\_internal\app\operator.js --data-directory . --check-input
 ```
 
 These commands keep backups under `_internal/temp/`; normal run evidence and
 authentication continue to use per-user local application storage. A rebuild
 creates a separate folder so operators can retain existing input and reports.
-The source workspace retains its developer CLI inside `_internal/`.
+The source workspace retains its developer CLI inside `_internal/`; its outer
+launcher still requires maintainer setup and is not the portable release launcher.
 
 ## Operator Quick Start
 
-After the maintainer completes the one-time installation, no commands or JSON
-editing are required for a normal TVT run:
+After extracting the maintainer's portable package, no commands or JSON editing
+are required for a normal TVT run:
 
 1. Open [../services.xlsx](../services.xlsx). On **Run Settings**, choose the environment
   in **B3** and enter the release name in **B4**.
@@ -118,8 +148,10 @@ remains available. Keep all screenshots and reports within approved local storag
 
 ## Prerequisites
 
-- Node.js 22.13 or newer in the Node 22 or Node 24 release lines, with npm.
-- Playwright Chromium, installed separately as below.
+- Maintainers only: Node.js 22.13 or newer in the Node 22 or Node 24 release lines,
+  with npm and the distribution's `LICENSE` file.
+- Maintainers only: Playwright Chromium, installed separately as below. Generated
+  packages include Node and Chromium; operators do not install them.
 - Access to the corporate network/VPN and the configured Kiali site.
 - A Kiali account allowed to view the required namespaces, workloads, and pod logs.
 - Sufficient local disk space for screenshots and the finished workbook.
